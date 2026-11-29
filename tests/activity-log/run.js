@@ -127,8 +127,8 @@ async function main(){
     const texts = g3.map(r => r.text.replace(/\s+/g, ' ').trim());
     chk(g1.length === 20 && more1 && g2.length === 40 && g3.length === 45 && !moreEnd, 'pages of 20, 40, then all 45; Load more disappears at the end');
     chk(JSON.stringify(texts) === JSON.stringify(expected), 'order is newest first with no gaps or repeats, including the 4 rows with the same timestamp at the page boundary');
-    const heads = await p.evaluate(() => [...document.querySelectorAll('#alList .al-day')].map(h => h.textContent));
-    chk(heads[0] === 'Today' && heads[1] === 'Yesterday' && heads.length === 3 && /\d/.test(heads[2]), 'sticky day headers: ' + heads.join(' / '));
+    const heads = await p.evaluate(() => [...document.querySelectorAll('#alList .al-day')].map(h => h.textContent));   // Stage 3: time-block headings, each with a count
+    chk(/^Today – (morning|afternoon|evening)20$/.test(heads[0]) && heads[1] === 'Yesterday15' && heads.length === 3 && /^(This week|Earlier)10$/.test(heads[2]), 'sticky time-block headers with counts: ' + heads.join(' / '));
     chk(m.activityGets.length === 3 && m.activityGets.every(u => /limit=20/.test(u)) && !/offset=/.test(m.activityGets.join()) && /and=/.test(m.activityGets[1]), 'three requests of 20, paged by a cursor on time (no offset); the first opens with only 20 rows');
     const sticky = await p.evaluate(() => getComputedStyle(document.querySelector('.al-day')).position); chk(sticky === 'sticky', 'day header is sticky');
     rec('5', 'Load more: 45 rows over 3 days page in 20s, newest first, no gaps or repeats', ok, notes.join('; '));

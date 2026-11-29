@@ -291,6 +291,11 @@
   .al-tbl { border-collapse: collapse; width: 100%; font-size: var(--bt-fs-xs); }
   .al-tbl th, .al-tbl td { background: transparent; text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--bt-line); vertical-align: top; overflow-wrap: anywhere; font-weight: 400; }
   .al-tbl thead th { color: var(--bt-text-muted); font-weight: 600; } .al-tbl tbody th { font-weight: 600; white-space: nowrap; }
+  .al-cnt { margin-left: 8px; font-size: 11px; font-weight: 600; letter-spacing: 0; padding: 0 7px; border-radius: var(--bt-r-pill); background: var(--bt-neu-bg); color: var(--bt-neu-fg); border: 1px solid var(--bt-neu-bd); vertical-align: 1px; }
+  .al-fld { display: block; margin-top: 2px; font-size: 11.5px; line-height: 1.35; color: var(--bt-text-muted); overflow-wrap: anywhere; } .al-fld b { font-weight: 600; color: var(--bt-ink); }
+  .al-gone { color: var(--bt-text-muted); } .al-gone-t { font-style: normal; font-size: 11.5px; color: var(--bt-text-muted); }
+  .al-time small { display: block; font-size: 10.5px; line-height: 1.2; }
+  .al-bsum { display: none; }
   .al-foot { display: flex; justify-content: center; padding-top: var(--bt-s4); }
   .al-foot .btn[hidden], .al-list [hidden] { display: none !important; }   /* .btn sets display, which would override the hidden attribute */
   @media (max-width: 700px) {
@@ -298,6 +303,9 @@
     .al-row { grid-template-columns: 42px minmax(0, 1fr) auto 28px; grid-template-areas: "time who area exp" "sum sum sum sum"; row-gap: 3px; }
     .al-time { grid-area: time; } .al-who { grid-area: who; } .al-area { grid-area: area; } .al-exp { grid-area: exp; } .al-sum { grid-area: sum; }
     .al-detail { grid-column: 1 / -1; }
+    .al-bsum { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; width: 100%; min-height: 40px; box-sizing: border-box; text-align: left; font: inherit; font-size: 11.5px; line-height: 1.4; color: var(--bt-text-muted); background: none; border: 0; border-bottom: 1px solid var(--bt-line); padding: 6px 2px; cursor: pointer; }
+    .al-bs-t { display: flex; flex-direction: column; min-width: 0; } .al-bs-l { overflow-wrap: anywhere; } .al-bs-go { flex: none; }
+    .al-blk:not(.open) > .al-ol { display: none; }
     .al-f { flex: 1 1 140px; } .al-f select { width: 100%; } .al-f-q, #setActivitySec label.al-chk { flex: 1 1 100%; }
   }
   :root[data-theme="dark"] #setActivitySec .al-card { --bt-card:#22262b; --bt-ink:#eceae4; --bt-text-muted:#a9a69d; --bt-line:#3a3f45; --bt-border-strong:#555b62; --bt-neu-bg:#2c3035; --bt-neu-fg:#cfcabf; --bt-neu-bd:#3a3f45; --bt-info-bg:#1c2b40; --bt-info-fg:#9cc2f2; --bt-info-bd:#34527c; --bt-bad-bg:#40201e; --bt-bad-fg:#f2a29c; --bt-bad-bd:#7a3a36; --bt-oak-600:#e0b27a; --bt-oak-700:#f0c28a; background: var(--bt-card); border-color: var(--bt-line); color: var(--bt-ink); }
@@ -5274,7 +5282,7 @@ const AL_SETTING_NAMES = { settings: 'General settings', dayTypes: 'Day types', 
   businessCosts: 'Business costs', capability: 'Capability', network: 'Network', milestones: 'Milestones', admin: 'Admin list', startingCash: 'Starting cash', tiers: 'Tiers' };
 const AL_HIDE_VALUES = new Set(['branding', 'recon']);   // logged as "changed", never with values (logos are base64, reconciliation history is large)
 
-const al = { forceBulk: '', prevOk: false, lastMs: 0, flushing: false, retry: 0, timer: null, noTable: false, noTableTimer: null, session: '', ui: null, redLogged: false, hadFail: false };
+const al = { lastTypAt: 0, typ: { open: false, el: null, idle: null }, hold: [], holdTimer: null, typIds: new Set(), inflight: null, forceBulk: '', prevOk: false, lastMs: 0, flushing: false, retry: 0, timer: null, noTable: false, noTableTimer: null, session: '', ui: null, redLogged: false, hadFail: false };
 const alIsObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const alTrunc = (s, n) => { s = String(s); return s.length > (n || AL_VAL_MAX) ? s.slice(0, n || AL_VAL_MAX) + '…' : s; };
 const alHuman = k => String(k).replace(/\[.*$/, m => m).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();
@@ -5424,15 +5432,18 @@ function alDiffColl(coll, P, C, curArr, out){
       sample.concat(g.length > 10 ? [{ field: '…', from: '', to: 'and ' + (g.length - 10) + ' more' }] : [])));
   });
 }
+function alSettingSummary(name, ch, hide){
+  const real = ch.filter(c => c.field !== '…');
+  if(hide) return 'Changed setting: ' + name;
+  if(real.length === 1){ const c = real[0]; return /\[\+\]$/.test(c.field) ? 'Added to ' + name + ': ' + c.to : /\[-\]$/.test(c.field) ? 'Removed from ' + name + ': ' + c.from : c.longText ? 'Edited ' + name + ': ' + alFieldName(c.field) + ' edited' : 'Changed setting ' + name + ': ' + alFieldName(c.field) + ' ' + c.from + ' → ' + c.to; }
+  return 'Edited ' + name + ': ' + real.length + ' changes (' + [...new Set(real.map(c => alFieldName(c.field)))].slice(0, 3).join(', ') + ')';
+}
 function alDiffSettings(key, ps, cs, out){
   let a, b; try{ a = ps === undefined ? undefined : JSON.parse(ps); b = cs === undefined ? undefined : JSON.parse(cs); }catch(e){ return; }
   const name = AL_SETTING_NAMES[key] || alHuman(key), hide = AL_HIDE_VALUES.has(key);
   const ch = hide ? [{ field: key, from: '', to: '(changed)' }] : alChanges({ [key]: a }, { [key]: b }).map(c => Object.assign({}, c, { field: c.field.replace(new RegExp('^' + key + '\\.?'), '') || key }));
   if(!ch.length) return;
-  const real = ch.filter(c => c.field !== '…'); let summary;
-  if(hide) summary = 'Changed setting: ' + name;
-  else if(real.length === 1){ const c = real[0]; summary = /\[\+\]$/.test(c.field) ? 'Added to ' + name + ': ' + c.to : /\[-\]$/.test(c.field) ? 'Removed from ' + name + ': ' + c.from : c.longText ? 'Edited ' + name + ': ' + alFieldName(c.field) + ' edited' : 'Changed setting ' + name + ': ' + alFieldName(c.field) + ' ' + c.from + ' → ' + c.to; }
-  else summary = 'Edited ' + name + ': ' + real.length + ' changes (' + [...new Set(real.map(c => alFieldName(c.field)))].slice(0, 3).join(', ') + ')';
+  const summary = alSettingSummary(name, ch, hide);
   out.push(alMk('settings', a === undefined ? 'added' : b === undefined ? 'deleted' : 'edited', key, name, summary, ch));
 }
 function alDiff(P, C, doc){
@@ -5464,7 +5475,7 @@ async function alFlush(){
   al.flushing = true;
   try{
     while(q.length){
-      const batch = q.slice(0, AL_BATCH);
+      const batch = q.slice(0, AL_BATCH); al.inflight = new Set(batch.map(b => b.id));   // rows being sent are never merged into (a merge would be dropped when they are removed from the queue)
       const r = await alPost(batch);
       if(r.ok){ q = alQueueRead().filter(e => !batch.some(b => b.id === e.id)); alQueueWrite(q); al.retry = 0; continue; }
       const t = await r.text();
@@ -5482,7 +5493,7 @@ async function alFlush(){
   }catch(e){
     if(e && e.authError) return;   // signed out: the queue waits, and is flushed again after sign-in
     al.retry++; clearTimeout(al.timer); const d = SS_RETRY_MS[Math.min(al.retry - 1, SS_RETRY_MS.length - 1)]; al.timer = setTimeout(() => { al.timer = null; alFlush(); }, d);   // the save engine's own backoff
-  }finally{ al.flushing = false; }
+  }finally{ al.flushing = false; al.inflight = null; }
 }
 window.addEventListener('online', () => { try{ alFlush(); }catch(e){} });
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible'){ try{ alFlush(); }catch(e){} } });
@@ -5493,41 +5504,143 @@ function alPrepare(doc){   // right after the document is serialised, before any
   const t0 = performance.now();
   try{ const snap = alSnapshot(doc), ev = alDiff(sync.alPrev, snap, doc); al.lastMs = Math.round((performance.now() - t0) * 10) / 10; return { snap, ev }; }catch(e){ return { snap: null, ev: [] }; }
 }
+/* ---------- typing: ONE entry per edit session (Stage 3, Part B1) ----------
+   The document still saves on its own 500 ms debounce, untouched. What changes is only when an edit becomes a log row. While someone is typing in a text or
+   number box, each save's event is HELD (merged by person, record and field, so it keeps the value from before the first keystroke and the latest value).
+   Held edits move to the queue when the typing session ends: 2 s without a keystroke, the box loses focus, a pointer press elsewhere (closing a record, a
+   menu...), Escape, or the page being hidden or left. They are written to local storage while held, so a crash does not lose them (recovered on the next load).
+   Checkboxes, dropdowns, dates and buttons fire no typing session, so they are queued at once, exactly as before. */
+const AL_HOLD_KEY = STORAGE_KEY + '-actlog-hold', AL_TYPE_IDLE_MS = 2000, AL_MERGE_MS = 60000, AL_HOLD_FAILSAFE_MS = 8000;
+const alTextLike = el => !!el && el.nodeType === 1 && (el.tagName === 'TEXTAREA' || el.isContentEditable || (el.tagName === 'INPUT' && /^(text|search|number|email|tel|url)$/i.test(el.getAttribute('type') || 'text')));
+const alNounFor = area => { const k = Object.keys(AL_COLLS).find(x => AL_COLLS[x].area === area); return k ? AL_COLLS[k].one : 'record'; };
+function alRebuildSummary(e, ch){
+  const withHint = ch.map(c => Object.assign({}, c, { longText: c.from === '(text)' && c.to === '(edited)' }));
+  return alTrunc(e.area === 'settings' ? alSettingSummary(e.record_label || alHuman(e.record_id), withHint, false) : alEditSummary(alNounFor(e.area), e.record_label || '', withHint, null), 300);
+}
+/* two edits of the same field(s) of the same record by the same person within 60 s are one entry */
+function alMergeable(a, b){
+  if(!a || !b || a.action !== 'edited' || b.action !== 'edited' || a.area !== b.area || a.by !== b.by || a.record_id === null || a.record_id === undefined || a.record_id !== b.record_id) return false;
+  if(Math.abs(Date.parse(b.at) - Date.parse(a.at)) > AL_MERGE_MS) return false;
+  const fa = new Set((a.changes || []).map(c => c.field).filter(f => f !== '…')); return (b.changes || []).some(c => c.field !== '…' && fa.has(c.field));
+}
+function alMergeEdit(a, b){   // the first "before" and the latest "after"; null when the field ended up where it started
+  const map = new Map(); (a.changes || []).forEach(c => map.set(c.field, { field: c.field, from: c.from, to: c.to }));
+  (b.changes || []).forEach(c => { const x = map.get(c.field); if(x) x.to = c.to; else map.set(c.field, { field: c.field, from: c.from, to: c.to }); });
+  const ch = [...map.values()].filter(c => c.field === '…' || c.from !== c.to);
+  if(!ch.some(c => c.field !== '…')) return null;
+  const e = Object.assign({}, a, { at: b.at, record_label: b.record_label || a.record_label, changes: ch }); e.summary = alRebuildSummary(e, ch); return e;
+}
+function alHoldWrite(){ try{ if(al.hold.length) localStorage.setItem(AL_HOLD_KEY, JSON.stringify({ at: Date.now(), ev: al.hold })); else localStorage.removeItem(AL_HOLD_KEY); }catch(e){} }
+function alHoldAdd(events){
+  (events || []).forEach(e => {
+    if(e.action !== 'edited'){ alEnqueue([e]); return; }
+    const i = al.hold.findIndex(h => alMergeable(h, e));
+    if(i >= 0){ const m = alMergeEdit(al.hold[i], e); if(m) al.hold[i] = m; else al.hold.splice(i, 1); } else { al.hold.push(e); al.typIds.add(e.id); }
+  });
+  alHoldWrite(); clearTimeout(al.holdTimer); if(al.hold.length) al.holdTimer = setTimeout(() => alHoldRelease(true), AL_HOLD_FAILSAFE_MS);   // failsafe: nothing stays held for long even if a save never settles
+}
+function alEnqueueMerged(events){   // into the queue; a still-queued entry of the same field by the same person within 60 s absorbs it (a stored row is never edited: a new entry is fine)
+  let q = alQueueRead(), touched = false; const fresh = [];
+  (events || []).forEach(e => {
+    const j = e.action === 'edited' ? q.findIndex(x => al.typIds.has(x.id) && !(al.inflight && al.inflight.has(x.id)) && alMergeable(x, e)) : -1;
+    if(j >= 0){ const m = alMergeEdit(q[j], e); if(m) q[j] = m; else q.splice(j, 1); touched = true; } else fresh.push(e);
+  });
+  if(touched) alQueueWrite(q);
+  if(fresh.length) alEnqueue(fresh);
+}
+function alHoldRelease(force){
+  if(!al.hold.length) return;
+  if(!force && (al.typ.open || sync.dirty || sync.running)) return;   // still typing, or the last keystrokes are not saved yet: wait for that save's commit
+  const ev = al.hold; al.hold = []; clearTimeout(al.holdTimer); alHoldWrite(); alEnqueueMerged(ev); alFlushSoon();
+}
+function alTypEnd(){ al.typ.open = false; al.typ.el = null; clearTimeout(al.typ.idle); alHoldRelease(false); }
+function alTypInput(el){ al.lastTypAt = Date.now(); al.typ.open = true; al.typ.el = el; clearTimeout(al.typ.idle); al.typ.idle = setTimeout(alTypEnd, AL_TYPE_IDLE_MS); }
+function alLeave(){ try{ al.typ.open = false; clearTimeout(al.typ.idle); alHoldRelease(true); }catch(e){} }   // the page is hidden or being left: nothing may stay held
+document.addEventListener('input', e => { if(alTextLike(e.target)) alTypInput(e.target); }, true);
+document.addEventListener('focusout', e => { if(al.typ.open && e.target === al.typ.el) alTypEnd(); }, true);
+document.addEventListener('pointerdown', e => { if(al.typ.open && e.target !== al.typ.el) alTypEnd(); }, true);
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && al.typ.open) alTypEnd(); }, true);
+window.addEventListener('pagehide', alLeave); window.addEventListener('beforeunload', alLeave);
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden') alLeave(); });
+function alHoldRecover(){   // edits held when a tab died: queue them (not while another live tab may still be typing: those are younger than 15 s)
+  try{
+    const raw = localStorage.getItem(AL_HOLD_KEY); if(!raw) return; const o = JSON.parse(raw);
+    if(!o || !Array.isArray(o.ev)){ localStorage.removeItem(AL_HOLD_KEY); return; }
+    if(Date.now() - (o.at || 0) < 15000){ setTimeout(alHoldRecover, 16000); return; }
+    localStorage.removeItem(AL_HOLD_KEY); alEnqueue(o.ev); alFlushSoon();
+  }catch(e){}
+}
 function alCommit(p){   // after the cloud confirmed the save
   if(!p) return;
-  try{ if(p.snap) sync.alPrev = p.snap; alEnqueue(p.ev); al.forceBulk = ''; alFlushSoon(); }catch(e){}
+  try{
+    if(p.snap) sync.alPrev = p.snap;
+    if(al.typ.open || al.hold.length) alHoldAdd(p.ev);
+    else { if(Date.now() - al.lastTypAt < 20000) p.ev.forEach(e => { if(e.action === 'edited') al.typIds.add(e.id); }); alEnqueueMerged(p.ev); }   // typing ended (blur) before this save: it still came from typing, so it may merge into a still-queued typing entry
+    al.forceBulk = ''; alFlushSoon();
+    if(al.hold.length) setTimeout(() => alHoldRelease(false), 0);   // typing already over: release once this save has settled (dirty clears right after this call)
+  }catch(e){}
 }
+setTimeout(alHoldRecover, 3000);
 
 /* ---------- Settings > Activity ---------- */
-function alDayLabel(d){
-  const n = new Date(), t0 = new Date(n.getFullYear(), n.getMonth(), n.getDate()), y0 = new Date(t0.getTime() - 86400000), x0 = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  if(x0.getTime() === t0.getTime()) return 'Today'; if(x0.getTime() === y0.getTime()) return 'Yesterday';
-  return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + (d.getFullYear() !== n.getFullYear() ? ' ' + d.getFullYear() : '');
+/* time blocks (Stage 3, Part B2): Today (morning / afternoon / evening), Yesterday, This week, Earlier. The rows arrive newest first, so the blocks come out in order. */
+function alBlock(d, now){
+  const t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()), y0 = new Date(t0.getTime() - 86400000), wd = (t0.getDay() + 6) % 7, w0 = new Date(t0.getTime() - wd * 86400000);   // the week starts on Monday
+  if(d >= t0){ const h = d.getHours(); return h < 12 ? { k: 'tm', label: 'Today – morning' } : h < 18 ? { k: 'ta', label: 'Today – afternoon' } : { k: 'te', label: 'Today – evening' }; }
+  if(d >= y0) return { k: 'y', label: 'Yesterday' };
+  if(d >= w0) return { k: 'w', label: 'This week' };
+  return { k: 'e', label: 'Earlier' };
 }
+const AL_LINK_AREAS = { contacts: 'contacts', companies: 'companies', leads: 'leads', deals: 'pipeline', projects: 'projects', quotes: 'quotes', invoices: 'invoices', tasks: 'crmTasks', suppliers: 'suppliers', purchasing: 'purchaseOrders', finance: 'transactions' };
 function alExists(area, id){
   if(id === null || id === undefined || id === '') return false;
-  const m = { contacts: 'contacts', companies: 'companies', leads: 'leads', deals: 'pipeline', projects: 'projects', quotes: 'quotes', invoices: 'invoices', tasks: 'crmTasks', suppliers: 'suppliers', purchasing: 'purchaseOrders' }[area];
-  return !!(m && state && Array.isArray(state[m]) && state[m].some(r => String(r.id) === String(id)));
+  const m = AL_LINK_AREAS[area];
+  return !!(m && state && Array.isArray(state[m]) && state[m].some(r => r && (String(r.id) === String(id) || String(r.uid) === String(id))));
 }
+/* every link opens the ACTUAL item (the lead, quote, contact, project, invoice, task...), never just the section */
 function alOpenRecord(area, id){
   try{
     if(area === 'contacts') navOpen('contact:' + id); else if(area === 'companies') navOpen('company:' + id);
     else if(area === 'leads'){ activateTab('leads'); openDetail('lead', Number(id)); } else if(area === 'deals'){ activateTab('salespipeline'); openDetail('sales', Number(id)); }
     else if(area === 'projects') navOpen('project:' + id); else if(area === 'quotes') navOpen('quote:' + id); else if(area === 'suppliers') navOpen('supplier:' + id);
     else if(area === 'purchasing') navOpen('po:' + id); else if(area === 'tasks') openTaskPanel(id);
-    else if(area === 'invoices'){ const b = document.createElement('button'); b.hidden = true; b.dataset.iv = 'open'; b.dataset.id = id; document.body.appendChild(b); b.click(); b.remove(); }
+    else if(area === 'invoices') ivView(id);
+    else if(area === 'finance') finNavOpen('txn', id);
   }catch(e){}
 }
-function alRowHtml(r, i){
-  const t = new Date(r.at), hm = ssP2(t.getHours()) + ':' + ssP2(t.getMinutes()), sum = escHtml(r.summary || ''), label = r.record_label ? escHtml(r.record_label) : '';
-  let body = sum;
-  if(r.action !== 'system' && alExists(r.area, r.record_id)){
-    const link = `<button type="button" class="al-link" data-al-open="${escAttr(r.area)}" data-id="${escAttr(r.record_id)}" aria-label="Open ${escAttr(r.record_label || 'record')}">${label}</button>`;
-    body = label && sum.indexOf(label) >= 0 ? sum.replace(label, link) : sum + ' — ' + link;
+function alRowParts(r){
+  const sum = String(r.summary || ''), label = String(r.record_label || ''), ch = Array.isArray(r.changes) ? r.changes : [], real = ch.filter(c => c.field !== '…');
+  let main = sum, fld = null;
+  if(real.length === 1 && ch.length === 1 && !/\[[+-]\]$/.test(real[0].field) && (r.action === 'edited') && label && sum.indexOf(label + ': ') >= 0){   // one named field: the field and old → new go on a small second line
+    main = sum.slice(0, sum.indexOf(label + ': ') + label.length); const c = real[0], longText = c.from === '(text)' && c.to === '(edited)';
+    fld = { name: alFieldName(c.field), text: longText ? 'edited' : c.from + ' → ' + c.to };
   }
+  return { main, fld };
+}
+function alRowHtml(r, i, blk){
+  const t = new Date(r.at), hm = ssP2(t.getHours()) + ':' + ssP2(t.getMinutes()), label = r.record_label ? escHtml(r.record_label) : '';
+  const parts = alRowParts(r), mainEsc = escHtml(parts.main);
+  const ref = r.action !== 'system' && AL_LINK_AREAS[r.area] && r.record_id !== null && r.record_id !== undefined && r.record_id !== '';
+  let body = mainEsc;
+  if(ref && alExists(r.area, r.record_id)){
+    const link = `<button type="button" class="al-link" data-al-open="${escAttr(r.area)}" data-id="${escAttr(r.record_id)}" aria-label="Open ${escAttr(r.record_label || 'record')}">${label}</button>`;
+    body = label && mainEsc.indexOf(label) >= 0 ? mainEsc.replace(label, link) : mainEsc + ' — ' + link;
+  } else if(ref && r.action !== 'deleted' && label){   // the record is gone: the name stays, unlinked, marked
+    const gone = `<span class="al-gone">${label}</span> <em class="al-gone-t">(removed)</em>`;
+    body = mainEsc.indexOf(label) >= 0 ? mainEsc.replace(label, gone) : mainEsc + ' — ' + gone;
+  }
+  const small = parts.fld ? `<small class="al-fld"><b>${escHtml(parts.fld.name)}</b> ${escHtml(parts.fld.text)}</small>` : '';
   const ch = Array.isArray(r.changes) ? r.changes : [];
   const det = ch.length ? `<div class="al-detail" id="alD${i}" hidden><table class="al-tbl"><thead><tr><th scope="col">Field</th><th scope="col">Before</th><th scope="col">After</th></tr></thead><tbody>${ch.map(c => `<tr><th scope="row">${escHtml(c.field)}</th><td>${escHtml(c.from)}</td><td>${escHtml(c.to)}</td></tr>`).join('')}</tbody></table></div>` : '';
-  return `<li class="al-row al-act-${escAttr(r.action || '')}"><span class="al-time"><time datetime="${escAttr(r.at)}">${hm}</time></span><span class="al-who">${escHtml(r.by || 'Unknown')}</span><span class="al-area al-a-${escAttr(r.area || '')}">${escHtml(AL_AREA_NAMES[r.area] || r.area || '')}</span><span class="al-sum">${body}</span>${ch.length ? `<button type="button" class="al-exp" aria-expanded="false" aria-controls="alD${i}" aria-label="Show the before and after of ${ch.length} change${ch.length === 1 ? '' : 's'}"><span aria-hidden="true">▸</span></button>` : '<span></span>'}${det}</li>`;
+  const dayTag = blk === 'w' ? `<small>${escHtml(t.toLocaleDateString('en-GB', { weekday: 'short' }))}</small>` : blk === 'e' ? `<small>${escHtml(t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))}</small>` : '';
+  return `<li class="al-row al-act-${escAttr(r.action || '')}"><span class="al-time"><time datetime="${escAttr(r.at)}">${hm}</time>${dayTag}</span><span class="al-who">${escHtml(r.by || 'Unknown')}</span><span class="al-area al-a-${escAttr(r.area || '')}">${escHtml(AL_AREA_NAMES[r.area] || r.area || '')}</span><span class="al-sum">${body}${small}</span>${ch.length ? `<button type="button" class="al-exp" aria-expanded="false" aria-controls="alD${i}" aria-label="Show the before and after of ${ch.length} change${ch.length === 1 ? '' : 's'}"><span aria-hidden="true">▸</span></button>` : '<span></span>'}${det}</li>`;
+}
+/* phone: one small line per person for the block, e.g. "Lynton · 14 changes · quotes, contacts"; the rows sit collapsed under it */
+function alBlockSummary(rows){
+  const by = new Map(); rows.forEach(r => { const k = r.by || 'Unknown'; const o = by.get(k) || { n: 0, areas: new Map() }; o.n++; const a = AL_AREA_NAMES[r.area] || r.area || ''; o.areas.set(a, (o.areas.get(a) || 0) + 1); by.set(k, o); });
+  const people = [...by.entries()].sort((a, b) => b[1].n - a[1].n);
+  const line = ([name, o]) => { const ar = [...o.areas.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0].toLowerCase()); return `<span class="al-bs-l">${escHtml(name)} · ${o.n} change${o.n === 1 ? '' : 's'} · ${escHtml(ar.slice(0, 3).join(', ') + (ar.length > 3 ? ' +' + (ar.length - 3) + ' more' : ''))}</span>`; };
+  return people.slice(0, 3).map(line).join('') + (people.length > 3 ? `<span class="al-bs-l">+${people.length - 3} more ${people.length - 3 === 1 ? 'person' : 'people'}</span>` : '');
 }
 function alRender(){
   const u = al.ui, box = document.getElementById('alList'); if(!box) return;
@@ -5536,9 +5649,12 @@ function alRender(){
   else if(u.state === 'loading' && !u.rows.length){ box.innerHTML = '<div class="al-msg" role="status">Loading activity…</div>'; }
   else if(!u.rows.length){ box.innerHTML = '<div class="al-msg">' + (u.f.by || u.f.area || u.f.q || u.f.today || u.f.hideSys ? 'No activity matches these filters.' : 'No activity recorded yet. Edits appear here after they are saved.') + '</div>'; }
   else {
-    let html = '', day = '', n = 0;
-    u.rows.forEach(r => { const d = new Date(r.at), lbl = alDayLabel(d), dk = d.toDateString(); if(dk !== day){ if(day) html += '</ol></section>'; day = dk; html += `<section class="al-day-sec"><h3 class="al-day">${escHtml(lbl)}</h3><ol class="al-ol">`; } html += alRowHtml(r, n++); });
-    box.innerHTML = html + '</ol></section>';
+    const now = new Date(), blks = []; let cur = null;
+    u.rows.forEach(r => { const b = alBlock(new Date(r.at), now); if(!cur || cur.k !== b.k){ cur = { k: b.k, label: b.label, rows: [] }; blks.push(cur); } cur.rows.push(r); });
+    let n = 0;
+    box.innerHTML = blks.map((b, bi) => `<section class="al-day-sec al-blk${u.openBlk.has(b.k) ? ' open' : ''}" data-blk="${b.k}"><h3 class="al-day">${escHtml(b.label)}<span class="al-cnt" aria-label="${b.rows.length} change${b.rows.length === 1 ? '' : 's'}">${b.rows.length}</span></h3>`
+      + `<button type="button" class="al-bsum" aria-expanded="${u.openBlk.has(b.k) ? 'true' : 'false'}" aria-controls="alB${bi}"><span class="al-bs-t">${alBlockSummary(b.rows)}</span><span class="al-bs-go" aria-hidden="true">${u.openBlk.has(b.k) ? '▾' : '▸'}</span></button>`
+      + `<ol class="al-ol" id="alB${bi}">${b.rows.map(r => alRowHtml(r, n++, b.k)).join('')}</ol></section>`).join('');
   }
   const more = document.getElementById('alMore'); if(more){ more.hidden = !(u.rows.length && !u.done && u.state !== 'notable' && u.state !== 'error'); more.disabled = u.state === 'loading'; more.textContent = u.state === 'loading' ? 'Loading…' : 'Load more'; }
   const st = document.getElementById('alStatus'); if(st) st.textContent = u.state === 'loading' ? 'Loading activity' : (u.rows.length ? u.rows.length + ' shown' + (u.done ? ', that is everything' : '') : '');
@@ -5571,7 +5687,7 @@ async function alLoad(more){
 let alRefreshT = null; function alRefreshSoon(){ clearTimeout(alRefreshT); alRefreshT = setTimeout(() => { if(al.ui && al.ui.open && al.ui.state !== 'loading' && al.ui.rows.length <= AL_PAGE) alLoad(false); }, 800); }
 function alBuild(){
   const sec = document.getElementById('setActivitySec'); if(!sec || sec.dataset.built) return; sec.dataset.built = '1';
-  al.ui = { rows: [], done: false, state: 'idle', req: 0, open: false, people: new Set(), f: { by: '', area: '', q: '', today: false, hideSys: false } };
+  al.ui = { rows: [], done: false, state: 'idle', req: 0, open: false, openBlk: new Set(), people: new Set(), f: { by: '', area: '', q: '', today: false, hideSys: false } };
   try{ apTeam().forEach(n => al.ui.people.add(n)); }catch(e){}
   sec.innerHTML = `<div class="section-label">Activity</div>
     <div class="card al-card">
@@ -5596,7 +5712,8 @@ function alBuild(){
   $('alMore').addEventListener('click', () => alLoad(true));
   sec.addEventListener('click', e => {
     const x = e.target.closest('.al-exp'); if(x){ const d = x.closest('.al-row').querySelector('.al-detail'), on = x.getAttribute('aria-expanded') !== 'true'; x.setAttribute('aria-expanded', on ? 'true' : 'false'); d.hidden = !on; x.firstChild.textContent = on ? '▾' : '▸'; return; }
-    const l = e.target.closest('[data-al-open]'); if(l){ alOpenRecord(l.dataset.alOpen, l.dataset.id); return; }
+    const bs = e.target.closest('.al-bsum'); if(bs){ const sec = bs.closest('.al-blk'), on = !sec.classList.contains('open'); sec.classList.toggle('open', on); bs.setAttribute('aria-expanded', on ? 'true' : 'false'); bs.querySelector('.al-bs-go').textContent = on ? '▾' : '▸'; if(on) u.openBlk.add(sec.dataset.blk); else u.openBlk.delete(sec.dataset.blk); return; }
+    const l = e.target.closest('[data-al-open]'); if(l){ let before = null; try{ before = navSig(); navPush(); }catch(x){} alOpenRecord(l.dataset.alOpen, l.dataset.id); try{ setTimeout(() => { if(navSig() === before && nav.stack.length){ nav.stack.pop(); navPersist(); navBarRender(); } }, 60); }catch(x){} return; }   // the Back bar returns to this list
     if(e.target.closest('[data-al="retry"]')) alLoad(false);
   });
 }
