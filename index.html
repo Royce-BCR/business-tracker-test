@@ -1810,9 +1810,9 @@
   @container tdp (max-width: 700px) { .tdp-fgrid { grid-template-columns: minmax(0, 1fr); } .tdp-fq { display: none; } .tdp-qhint { display: none; } }
   @container tdp (max-width: 560px) {
     .tdp-hero { padding: 30px 0 12px; } .tdp-greet { font-size: 34px; } .tdp-subl { font-size: 14.5px; }
-    .tdp-ctl { grid-template-columns: 1fr auto; grid-template-areas: "mid mid" "left right"; padding: 10px var(--px); row-gap: 8px; }
-    .tdp-mid { grid-area: mid; justify-self: stretch; } .tdp-left { grid-area: left; } .tdp-right { grid-area: right; }
-    .tdp-dzone { justify-content: space-between; width: 100%; } .tdp-dbtn { flex: 1; min-width: 0; } .tdp-dbtn .wk { font-size: 12px; } .tdp-dbtn .dt { font-size: 24px; }
+    .tdp-ctl { grid-template-columns: minmax(0, 1fr); grid-template-areas: "mid" "left" "right"; padding: 10px var(--px); row-gap: 8px; } .tdp-left, .tdp-right { justify-self: stretch; min-width: 0; flex-wrap: wrap; }   /* Part A: three short rows instead of squeezing every control into two */
+    .tdp-mid { grid-area: mid; justify-self: stretch; min-width: 0; } .tdp-dbtn .dt { font-size: clamp(15px, 5.6vw, 24px); overflow: hidden; text-overflow: ellipsis; }   /* Part A: the date strip may shrink below its text, so it never forces the page wider than a phone */ .tdp-left { grid-area: left; } .tdp-right { grid-area: right; }
+    .tdp-dzone { justify-content: space-between; width: 100%; } .tdp-dbtn { flex: 1; min-width: 0; } .tdp-dbtn .wk { font-size: 12px; }
     .tdp-dzone .tdp-ib { width: 42px; height: 42px; font-size: 20px; } .tdp-ib, .tdp-fbtn, .tdp-vs button, .tdp-btn { min-height: 42px; } .tdp-ib { min-width: 42px; }
     .tdp-ctl.stuck { grid-template-columns: auto 1fr auto; grid-template-areas: "left mid right"; padding: 6px 10px; }
     .tdp-ctl.stuck .tdp-tdy { display: none; } .tdp-ctl.stuck .tdp-mid, .tdp-ctl.stuck .tdp-dzone { min-width: 0; } .tdp-ctl.stuck .tdp-right { gap: 6px; } .tdp-ctl.stuck .tdp-left { gap: 4px; }
@@ -2733,6 +2733,7 @@ th[aria-sort="ascending"], th[aria-sort="descending"] { color: var(--bt-text); }
 .biz-sec { margin-bottom: var(--bt-s8); } .biz-h { display: flex; align-items: center; gap: var(--bt-s3); margin-bottom: var(--bt-s2); flex-wrap: wrap; } .biz-h h3 { margin: 0; font-size: var(--bt-fs-md); font-family: var(--bt-font-brand); flex: 1; }
 .biz-people { display: flex; flex-wrap: wrap; gap: var(--bt-s2) var(--bt-s5); } .biz-people .q-check { min-height: var(--bt-control); display: inline-flex; align-items: center; gap: 8px; }
 .crm-dues { display: inline-flex; align-items: center; gap: 6px; } .crm-dues input { min-height: var(--bt-control); padding: 4px 8px; }
+@media (max-width: 700px) { .crm-dues { flex-wrap: wrap; max-width: 100%; } .crm-dues input { flex: 1 1 128px; min-width: 0; } }   /* phones: the two date boxes wrap instead of pushing the page wider than the screen */
 .tk-pickgrp { padding: 8px 10px 2px; font-size: var(--bt-fs-2xs); text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); font-weight: 700; }
 
 .rp-msbar { margin: 0 0 var(--bt-s4); } .rp-ms-l { font-size: var(--bt-fs-xs); color: var(--text-muted); margin-bottom: 4px; }
