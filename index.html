@@ -961,6 +961,20 @@
   .login-expired-acts { display: flex; flex-direction: column; gap: var(--bt-s2); margin-top: var(--bt-s4); }
   .login-expired-acts[hidden] { display: none; }
   .mem-act { display: inline-flex; align-items: center; gap: 6px; font-size: var(--bt-fs-xs); }
+  [data-role-hide] { display: none !important; }
+  .role-line { flex-basis: 100%; font-size: var(--bt-fs-2xs, 11px); color: var(--bt-on-dark-dim); letter-spacing: .02em; }
+  .role-ro-banner { margin: 0 0 var(--bt-s3); padding: 6px 12px; border-radius: var(--bt-r-chip); background: var(--bt-info-bg, #e8f0fb); color: var(--bt-info-fg, #1c3f73); border: 1px solid var(--bt-info-bd, #b9cfee); font-size: var(--bt-fs-xs); }
+  .role-off { opacity: .55; cursor: default; pointer-events: none; }
+  .u-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .mem-table .mem-name { min-width: 120px; } .mem-table select { font: inherit; font-size: var(--bt-fs-sm); padding: 5px 8px; min-height: 36px; border-radius: var(--bt-r-chip); border: 1px solid var(--bt-border-strong, #b9b3a7); background: var(--bt-card, #fff); color: inherit; }
+  .mem-rolecell, .mem-actcell, .mem-pwcell { white-space: nowrap; }
+  .mem-table select.mem-role { min-width: 116px; }
+  .pe-add { display: flex; flex-wrap: wrap; gap: var(--bt-s3); align-items: flex-end; margin: 0 0 var(--bt-s3); } .pe-add .lp-f { flex: 1 1 180px; min-width: 0; margin: 0; } .pe-l { font-size: var(--bt-fs-xs); color: var(--text-muted); font-weight: 600; display: block; margin-bottom: 3px; } .pe-add .pe-go { flex: 0 0 auto; }
+  .pe-tp-ov { position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center; background: rgba(20,22,24,.55); padding: 16px; }
+  .pe-tp-box { background: var(--bt-card, #fff); color: var(--bt-ink, #1c1f22); border-radius: 14px; padding: 20px 22px; width: min(460px, 100%); box-shadow: 0 12px 40px rgba(0,0,0,.3); } .pe-tp-box h3 { margin: 0 0 6px; font-size: 18px; }
+  .pe-tp-row { display: flex; gap: 8px; align-items: stretch; margin: 10px 0; } .pe-tp-row input { flex: 1; min-width: 0; font: 600 16px/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .02em; padding: 10px 12px; border: 1px solid var(--bt-border-strong, #b9b3a7); border-radius: 8px; background: var(--bt-neu-bg, #f3f1ec); color: inherit; }
+  .pe-tp-note { margin: 6px 0 8px; font-size: 14px; } .pe-tp-msg { min-height: 18px; font-size: 13px; color: var(--bt-text-muted, #6a665e); }
+
   .logout-bar .who { font-size: var(--bt-fs-xs); color: var(--bt-on-dark-muted); }
   .logout-bar .role { font-size: var(--bt-fs-2xs); text-transform: uppercase; letter-spacing: 0.06em; color: var(--bt-on-dark-dim); border: 1px solid var(--bt-ink-2); padding: 1px 6px; border-radius: var(--bt-r-pill); margin-left: 6px; }
   .logout-bar .logout-link { background: none; border: 1px solid var(--bt-on-dark-dim); border-radius: var(--bt-r-btn); color: var(--bt-on-dark-muted); font-size: var(--bt-fs-xs); cursor: pointer; font-family: inherit; padding: 2px 10px; min-height: 26px; }
@@ -5731,7 +5745,7 @@ function alHideSection(){ if(al.ui) al.ui.open = false; }
    the console, the backup file or the activity log. */
 const AUTH_KEY = STORAGE_PREFIX + 'business-tracker-auth';
 const AUTH_LOCK_KEY = AUTH_KEY + '-lock';
-let session = null;   // { username: display name, role: 'admin' | 'user', userId, email }: in memory only, rebuilt from app_members at every sign-in
+let session = null;   // { username: display name, role: 'admin' | 'member' | 'finance' | 'technical', userId, email }: in memory only, rebuilt from app_members at every sign-in
 const auth = { tok: null, refreshing: null, timer: null, signedOut: false, lastEmail: '', offlineBoot: false };
 class AuthError extends Error { constructor(m){ super(m); this.authError = true; } }
 const authNow = () => Math.floor(Date.now() / 1000);
@@ -5834,8 +5848,10 @@ async function authWhoami(){   // who am I: display name, role and active flag, 
   const rows = await r.json(); return (Array.isArray(rows) ? rows[0] : rows) || null;
 }
 function authApply(me, tok){
-  session = { username: String(me.display_name || '').trim(), role: me.role === 'admin' ? 'admin' : 'user', userId: (tok && tok.user_id) || '', email: (tok && tok.email) || '' };
-  const t = authRead(); if(t){ t.member = { display_name: session.username, role: me.role === 'admin' ? 'admin' : 'member' }; authWrite(t); }   // a non-secret cache so the portal can open offline
+  const role = roleNormalize(me.role);
+  session = { username: String(me.display_name || '').trim(), role, userId: (tok && tok.user_id) || '', email: (tok && tok.email) || '' };
+  const t = authRead(); if(t){ t.member = { display_name: session.username, role }; authWrite(t); }   // a non-secret cache so the portal can open offline
+  try{ roleApplyNav(); roleSchedule(); }catch(e){}
 }
 async function authSignInFlow(email, pw){
   const tok = await authSignIn(email, pw); auth.lastEmail = email;
@@ -5951,9 +5967,9 @@ function adminSectionHtml(){
       <div id="cloudMsg" class="cloud-msg"></div>
     </div>
 
-    <div class="section-label">People who can sign in</div>
+    <div class="section-label">People</div>
     <div class="card">
-      <p style="font-size:12.5px;color:var(--text-muted);margin:0 0 14px;line-height:1.55;">Everyone here has their own login. Turn someone off to stop them signing in (their name stays on past activity). The name shown is the one recorded against every change they make.</p>
+      <p style="font-size:12.5px;color:var(--text-muted);margin:0 0 14px;line-height:1.55;">Everyone here has their own login and a role. Turn someone off to stop them signing in (their name stays on past activity). The name shown is the one recorded against every change they make.</p>
       <div id="usersWrap"></div>
     </div>
     `;
@@ -5973,46 +5989,246 @@ function renderAdminSection(){
 function renderAuthUI(){
   const lb = document.getElementById('logoutBar');
   if(lb) lb.innerHTML = session
-    ? `<div class="who">${escAttr(session.username)}<span class="role">${session.role === 'admin' ? 'admin' : (session.role === 'approver' ? 'approver' : 'member')}</span></div><button class="logout-link" data-action="logout">Sign out</button><button type="button" class="chpw-link" data-action="chpw">Change password</button>`
+    ? `<div class="who">${escAttr(session.username)}<span class="role">${escHtml(roleOf())}</span></div><div class="role-line" id="roleLine">Viewing as ${escHtml(roleNameOf())}</div><button class="logout-link" data-action="logout">Sign out</button><button type="button" class="chpw-link" data-action="chpw">Change password</button>`
     : '';
   const h = document.getElementById('ssHist'); if(h) h.hidden = !isAdmin();   // Version history is for the admin only (and the database refuses everyone else)
   renderAdminSection();
 }
+/* ---------- Settings > Admin > People (Stage 3, Part C): add people, change roles, turn sign-in on or off, reset a password. Admin only.
+   Every call is a database function (admin_create_member, admin_set_member, admin_reset_password) that the DATABASE restricts to the admin; the portal makes none of
+   these calls, and shows none of this, for anyone else. A temporary password is shown ONCE, in a dialog, and nowhere else: never written to the activity log,
+   local storage, the console, or the page after the dialog closes. ---------- */
+const pe = { rows: [] }; let peKeyHandler = null;
+const PE_ERR = { 'not allowed': 'You aren’t allowed to do that.', 'email already exists': 'That email already has an account.', 'bad role': 'That role isn’t recognised.' };
+async function peRpc(fn, args){
+  const r = await ssFetch(`${cloudBase()}/rest/v1/rpc/${fn}`, { method: 'POST', headers: sbHeaders(), body: JSON.stringify(args) }, 20000);
+  let t = ''; try{ t = await r.text(); }catch(e){}
+  let j = null; try{ j = t ? JSON.parse(t) : null; }catch(e){}
+  if(!r.ok){ const m = String((j && (j.message || j.msg || j.error_description || j.hint)) || ''); const e = new Error('rpc'); e.userMsg = PE_ERR[m.trim().toLowerCase()] || (m ? m.slice(0, 160) : 'That didn’t work (HTTP ' + r.status + ').'); throw e; }
+  return Array.isArray(j) ? j[0] : j;   // a function that returns one row comes back as a one-item list
+}
+function peMsg(text, ok){ const m = document.getElementById('usersMsg'); if(m){ m.textContent = text; m.className = 'cloud-msg ' + (ok ? 'ok' : 'err'); } }
+const peRoleSel = (cur, attrs, dis) => `<select ${attrs}${dis ? ' disabled' : ''}>${ROLES.map(r => `<option value="${r}"${r === cur ? ' selected' : ''}>${ROLE_NAMES[r]}</option>`).join('')}</select>`;
 async function renderUsers(){
   const wrap = document.getElementById('usersWrap'); if(!wrap || !isAdmin()) return;
   wrap.innerHTML = '<div class="bt-tbl-state bt-tbl-loading" role="status">Loading people…</div>';
   try{
     const r = await ssFetch(`${cloudBase()}/rest/v1/app_members?select=user_id,email,display_name,role,active&order=display_name`, { headers: sbHeaders() }, 20000);
     if(!r.ok) throw new Error('HTTP ' + r.status);
-    const rows = await r.json();
-    const body = (rows || []).map(m => { const me = session && m.user_id === session.userId; return `<tr>
-      <td><input class="mem-name" type="text" maxlength="40" value="${escAttr(m.display_name)}" data-uid="${escAttr(m.user_id)}" data-was="${escAttr(m.display_name)}" aria-label="Display name for ${escAttr(m.email)}"></td>
+    const rows = await r.json(); pe.rows = rows || [];
+    const body = pe.rows.map(m => { const me = session && m.user_id === session.userId, uid = escAttr(m.user_id); return `<tr>
+      <td><input class="mem-name" type="text" maxlength="40" value="${escAttr(m.display_name)}" data-uid="${uid}" data-was="${escAttr(m.display_name)}" aria-label="Display name for ${escAttr(m.email)}"></td>
       <td>${escHtml(m.email)}</td>
-      <td style="width:130px;white-space:nowrap">${m.role === 'admin' ? '<span class="lyr committed">admin</span>' : '<span class="lyr weighted">member</span>'}</td>
-      <td style="width:120px;white-space:nowrap"><label class="mem-act"><input class="mem-active" type="checkbox" data-uid="${escAttr(m.user_id)}"${m.active ? ' checked' : ''}${me ? ' disabled' : ''} aria-label="Active: ${escAttr(m.display_name)}"> ${me ? 'you' : (m.active ? 'on' : 'off')}</label></td></tr>`; }).join('');
-    wrap.innerHTML = `<div class="table-scroll fitmode" style="margin-bottom:14px;"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Can sign in</th></tr></thead><tbody>${body}</tbody></table></div>
+      <td class="mem-rolecell">${peRoleSel(roleNormalize(m.role), `class="mem-role" data-uid="${uid}" data-was="${escAttr(roleNormalize(m.role))}" aria-label="Role for ${escAttr(m.display_name)}"${me ? ' title="You can’t change your own role"' : ''}`, me)}</td>
+      <td class="mem-actcell"><label class="mem-act"><input class="mem-active" type="checkbox" data-uid="${uid}"${m.active ? ' checked' : ''}${me ? ' disabled' : ''} aria-label="Can sign in: ${escAttr(m.display_name)}"> ${me ? 'you' : (m.active ? 'on' : 'off')}</label></td>
+      <td class="mem-pwcell"><button type="button" class="btn secondary mem-reset" data-uid="${uid}">Reset password</button></td></tr>`; }).join('');
+    wrap.innerHTML = `<div class="table-scroll fitmode" style="margin-bottom:14px;"><table class="mem-table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Can sign in</th><th><span class="u-sr">Password</span></th></tr></thead><tbody>${body}</tbody></table></div>
       <div class="stage-label-row">Add a person</div>
-      <p class="q-help">New accounts are made in the Supabase dashboard, not here: <strong>Authentication → Users → Add user</strong> (email and a first password). Then ask the assistant to approve the account. They will then appear in this list.</p>
+      <form id="peAddForm" class="pe-add" autocomplete="off">
+        <label class="lp-f"><span class="pe-l">Email</span><input id="peEmail" type="email" required maxlength="120" autocomplete="off" placeholder="name@example.com"></label>
+        <label class="lp-f"><span class="pe-l">Display name</span><input id="peName" type="text" required maxlength="40" autocomplete="off" placeholder="Shown against every change"></label>
+        <label class="lp-f"><span class="pe-l">Role</span>${peRoleSel('member', 'id="peRole"')}</label>
+        <button type="submit" class="btn pe-go">Add person</button>
+      </form>
+      <p class="q-help">Adding a person creates their sign-in with a temporary password that is shown <strong>once</strong>. Roles: <b>Admin</b> and <b>Member</b> see everything (only the admin sees Activity, Version history and this list); <b>Finance</b> sees quotes, invoices, finance, reports and the dashboard; <b>Technical</b> sees projects, jobs and capacity. Roles shape what each person sees, to keep them focused; they are not a secrecy control.</p>
       <div id="usersMsg" class="cloud-msg u-margin-top-8px" role="status"></div>`;
   }catch(e){ wrap.innerHTML = `<div class="cloud-msg err">Couldn’t load the list${e && e.authError ? ' (you are signed out)' : ''}. ${escHtml((e && e.message) || '')}</div>`; }
 }
-async function authMemberPatch(uid, patch, msgOk){
-  const msg = document.getElementById('usersMsg');
+/* the one-time password dialog: the value lives only in this input; closing it empties the input and removes the whole dialog */
+function peShowTempPw(title, who, pw){
+  const old = document.getElementById('peTpOverlay'); if(old) peCloseTempPw();
+  const ov = document.createElement('div'); ov.id = 'peTpOverlay'; ov.className = 'pe-tp-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'peTpTitle');
+  ov.innerHTML = `<div class="pe-tp-box"><h3 id="peTpTitle">${escHtml(title)}</h3><p class="q-help">For <b>${escHtml(who)}</b>. This is the only time it is shown.</p>
+    <div class="pe-tp-row"><input id="peTpField" type="text" readonly spellcheck="false" autocomplete="off" aria-label="Temporary password"><button type="button" class="btn secondary" id="peTpCopy">Copy</button></div>
+    <p class="pe-tp-note">Ask them to sign in and use <b>Change password</b> straight away.</p><div class="pe-tp-msg" id="peTpMsg" role="status"></div>
+    <div class="btn-row"><button type="button" class="btn" id="peTpDone">Done</button></div></div>`;
+  document.body.appendChild(ov);
+  const f = document.getElementById('peTpField'); f.value = pw; pw = null;
+  const done = () => peCloseTempPw();
+  document.getElementById('peTpDone').addEventListener('click', done);
+  document.getElementById('peTpCopy').addEventListener('click', async () => {
+    const m = document.getElementById('peTpMsg'); let ok = false;
+    try{ if(navigator.clipboard && navigator.clipboard.writeText){ await navigator.clipboard.writeText(f.value); ok = true; } }catch(e){}
+    if(!ok){ try{ f.focus(); f.select(); ok = document.execCommand('copy'); }catch(e){} }
+    if(m) m.textContent = ok ? 'Copied.' : 'Select the text and copy it.';
+  });
+  peKeyHandler = (e) => { if(e.key === 'Escape'){ e.stopPropagation(); done(); } }; document.addEventListener('keydown', peKeyHandler, true);
+  setTimeout(() => { try{ document.getElementById('peTpCopy').focus(); }catch(e){} }, 30);
+}
+function peCloseTempPw(){
+  const ov = document.getElementById('peTpOverlay'); if(!ov) return;
+  if(peKeyHandler){ document.removeEventListener('keydown', peKeyHandler, true); peKeyHandler = null; }
+  const f = document.getElementById('peTpField'); if(f){ f.value = ''; f.setAttribute('value', ''); }
+  ov.remove();
+}
+async function peAdd(){
+  const email = (document.getElementById('peEmail').value || '').trim(), name = (document.getElementById('peName').value || '').trim(), role = document.getElementById('peRole').value, btn = document.querySelector('#peAddForm .pe-go');
+  if(!email || !name){ peMsg('Enter an email and a display name.', false); return; }
+  if(name.length > 40){ peMsg('The display name can be up to 40 characters.', false); return; }
+  if(btn) btn.disabled = true; peMsg('Adding…', true);
   try{
-    const r = await ssFetch(`${cloudBase()}/rest/v1/app_members?user_id=eq.${encodeURIComponent(uid)}`, { method: 'PATCH', headers: sbHeaders({ 'Prefer': 'return=minimal' }), body: JSON.stringify(patch) }, 20000);
-    if(!r.ok) throw new Error('HTTP ' + r.status);
-    if(msg){ msg.textContent = msgOk; msg.className = 'cloud-msg ok'; }
-    try{ alSystem('Changed a sign-in account: ' + msgOk); }catch(e){}
+    const row = await peRpc('admin_create_member', { p_email: email, p_display_name: name, p_role: role });
+    const pw = row && row.temp_password; if(!pw) throw Object.assign(new Error('x'), { userMsg: 'The account was made but no temporary password came back. Use Reset password for them.' });
+    peMsg('Added ' + name + ' as ' + ROLE_NAMES[role] + '.', true);
+    try{ alSystem('Added a person: ' + name + ' (' + role + ')'); }catch(e){}
+    peShowTempPw('Temporary password', name, pw);
     renderUsers();
-  }catch(e){ if(msg){ msg.textContent = 'That change was refused or failed.'; msg.className = 'cloud-msg err'; } renderUsers(); }
+  }catch(e){ peMsg((e && e.userMsg) || 'That didn’t work.', false); if(btn) btn.disabled = false; }
+}
+async function peSet(uid, patch, note){
+  const m = pe.rows.find(x => x.user_id === uid); if(!m) return;
+  const next = { role: roleNormalize(m.role), active: !!m.active, display_name: m.display_name }; Object.assign(next, patch);
+  try{
+    await peRpc('admin_set_member', { p_user_id: uid, p_role: next.role, p_active: next.active, p_display_name: next.display_name });
+    peMsg(note, true); try{ alSystem(note); }catch(e){}
+  }catch(e){ peMsg((e && e.userMsg) || 'That change was refused or failed.', false); }
+  renderUsers();
+}
+async function peReset(uid){
+  const m = pe.rows.find(x => x.user_id === uid); if(!m) return;
+  if(!window.confirm('Reset the password for ' + m.display_name + '? Their current password stops working and a new temporary one is shown once.')) return;
+  try{
+    const row = await peRpc('admin_reset_password', { p_user_id: uid }), pw = row && row.temp_password;
+    if(!pw) throw Object.assign(new Error('x'), { userMsg: 'No temporary password came back.' });
+    peMsg('Reset the password for ' + m.display_name + '.', true); try{ alSystem('Reset the password for ' + m.display_name); }catch(e){}
+    peShowTempPw('New temporary password', m.display_name, pw);
+  }catch(e){ peMsg((e && e.userMsg) || 'That didn’t work.', false); }
 }
 document.addEventListener('change', (e) => {
-  const t = e.target; if(!t || !isAdmin()) return;
-  if(t.classList && t.classList.contains('mem-active')) authMemberPatch(t.dataset.uid, { active: !!t.checked }, t.checked ? 'Turned a person on' : 'Turned a person off');
-  else if(t.classList && t.classList.contains('mem-name')){ const v = t.value.trim(); if(!v || v.length > 40){ t.value = t.dataset.was; return; } if(v !== t.dataset.was) authMemberPatch(t.dataset.uid, { display_name: v }, 'Changed a display name'); }
+  const t = e.target; if(!t || !t.classList || !isAdmin()) return;
+  if(t.classList.contains('mem-active')){ const m = pe.rows.find(x => x.user_id === t.dataset.uid); peSet(t.dataset.uid, { active: !!t.checked }, (t.checked ? 'Turned sign-in on for ' : 'Turned sign-in off for ') + (m ? m.display_name : 'a person')); }
+  else if(t.classList.contains('mem-role')){ const m = pe.rows.find(x => x.user_id === t.dataset.uid); if(t.value !== t.dataset.was) peSet(t.dataset.uid, { role: t.value }, 'Changed the role of ' + (m ? m.display_name : 'a person') + ' to ' + t.value); }
+  else if(t.classList.contains('mem-name')){ const v = t.value.trim(); if(!v || v.length > 40){ t.value = t.dataset.was; return; } if(v !== t.dataset.was) peSet(t.dataset.uid, { display_name: v }, 'Renamed ' + t.dataset.was + ' to ' + v); }
 });
+document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('.mem-reset'); if(b && isAdmin()) peReset(b.dataset.uid); });
+document.addEventListener('submit', (e) => { if(e.target && e.target.id === 'peAddForm'){ e.preventDefault(); if(isAdmin()) peAdd(); } });
 document.addEventListener('submit', (e) => { if(e.target && e.target.id === 'loginForm'){ e.preventDefault(); attemptLogin(); } });
 /* BT:js-auth end */
+
+/* BT:js-roles begin */
+/* =====================================================================================================================
+   ROLES (Stage 3, Part C): admin, member, finance, technical.
+   ROLE_ACCESS is the ONE place that says which screens each role can see, and whether it can edit them.
+
+   READ THIS BEFORE RELYING ON IT: this is for FOCUS and for PREVENTING MISTAKES. It is NOT secrecy. The whole business is ONE document (one database row), and the
+   database can only decide who may read or write that row, not which sections of it. Anyone who can sign in could, with the browser's developer tools, read all of it.
+   What the database DOES enforce (see auth-stage-a/b.sql) is the admin-only data: the activity log, version history and snapshots, and the people list.
+   View-only screens are made read-only in the page (fields disabled, buttons that add/change/delete refused with a message): a "soft" lock for mistakes, not a wall.
+
+   screens: '*' = every screen, or { <tab name>: 'edit' | 'view' }; a tab that is not listed is hidden (removed from every menu, refused as a direct link, and
+   links/lists/dashboards that would show its records are left out). settings: '*' = every section the user could already see, or a list of Settings section ids.
+   Tab names are the data-tab values of the sidebar. 'approvals' is the Review tab of Quotes and 'admin' is on Business tasks, so they follow those screens.
+   ===================================================================================================================== */
+const ROLES = ['admin', 'member', 'finance', 'technical'];
+const ROLE_NAMES = { admin: 'Admin', member: 'Member', finance: 'Finance', technical: 'Technical' };
+const ROLE_ACCESS = {
+  admin:  { screens: '*', settings: '*' },
+  member: { screens: '*', settings: '*' },   // everything, but the admin-only Settings screens (Activity, Admin) are still admin only: SET_SECTIONS marks them
+  finance: {   // Today · Commercial (quotes, invoices) · Finance · Reports · Dashboard · read-only CRM contacts
+    screens: { today: 'edit', dashboard: 'edit', reports: 'edit', monthsummary: 'edit',
+      quotations: 'edit', invoicing: 'edit',
+      cashflow: 'edit', transactions: 'edit', reconciliation: 'edit', pnl: 'edit', balance: 'edit', revenue: 'edit', ageing: 'edit', classify: 'edit', pricing: 'edit',
+      supplierinvoices: 'edit',   // placement: supplier bills are accounts payable, so they sit with Finance although the menu lists them under Operations
+      contacts: 'view', companies: 'view',   // placement: companies are the other half of "CRM contacts" (a contact page links to its company)
+      settings: 'edit' },
+    settings: ['general']
+  },
+  technical: {   // Today · Operations (projects, jobs, capacity) · read-only CRM contacts and quotes
+    screens: { today: 'edit', capacity: 'edit', capreport: 'edit',
+      projectpipeline: 'edit', crmprojects: 'edit', suppliers: 'edit', purchaseorders: 'edit', assets: 'edit',
+      crm: 'edit',   // placement: the Tasks screen holds the job tasks
+      contacts: 'view', companies: 'view', quotations: 'view',
+      settings: 'edit' },
+    settings: ['general']
+  }
+};
+/* which screens a record kind belongs to (a link or opener for that kind is refused when none of them can be seen) */
+const ROLE_KIND_SCREENS = { quote: ['quotations'], project: ['crmprojects', 'projectpipeline'], supplier: ['suppliers'], po: ['purchaseorders'], order: ['purchaseorders'], contact: ['contacts'], company: ['companies'],
+  lead: ['leads'], sales: ['salespipeline'], deal: ['salespipeline'], deal2: ['salespipeline'], invoicing: ['invoicing'], invoice: ['invoicing'], iv: ['invoicing'], txn: ['transactions'],
+  asset: ['assets'], bcost: ['businesscosts'], recon: ['reconciliation'], si: ['supplierinvoices'] };
+function roleNormalize(r){ r = String(r || '').toLowerCase(); return ROLES.includes(r) ? r : 'member'; }   // an unknown or old value ('user') is a member
+const roleOf = () => (session && ROLE_ACCESS[session.role]) ? session.role : 'member';
+const roleNameOf = () => ROLE_NAMES[roleOf()] || 'Member';
+function roleLevel(tab){ const a = ROLE_ACCESS[roleOf()]; if(!session || a.screens === '*') return 'edit'; return a.screens[tab] || ''; }
+const roleCanView = tab => !!roleLevel(tab), roleCanEdit = tab => roleLevel(tab) === 'edit';
+const roleRestricted = () => !!session && ROLE_ACCESS[roleOf()].screens !== '*';
+function roleSettingsOk(id){ const a = ROLE_ACCESS[roleOf()]; return !session || a.settings === '*' || a.settings.includes(id); }
+const roleCanKind = k => { const s = ROLE_KIND_SCREENS[k]; return !s || s.some(roleCanView); };
+let roleToastAt = 0;
+function roleDenied(msg){ if(Date.now() - roleToastAt < 1500) return; roleToastAt = Date.now(); try{ showToast(msg || ('That isn’t part of the ' + roleNameOf() + ' role.')); }catch(e){} }
+/* direct links and every way of opening a screen: refused, back to Today */
+function roleGate(name){ if(!session || roleCanView(name)) return true; roleDenied(); return false; }
+/* ---- navigation: hidden screens leave every menu (sidebar, rail, favourites, phone bar and sheet) ---- */
+function roleApplyNav(){
+  const rs = roleRestricted();
+  document.body.dataset.role = session ? roleOf() : ''; document.body.classList.toggle('role-restricted', rs);
+  document.querySelectorAll('#sidebar .tab[data-tab]').forEach(t => {
+    const hide = !roleCanView(t.dataset.tab);
+    if(hide){ if(!t.hidden){ t.hidden = true; t.dataset.roleHid = '1'; } }
+    else if(t.dataset.roleHid){ t.hidden = false; delete t.dataset.roleHid; }
+  });
+  document.querySelectorAll('#sidebar .nav-group').forEach(g => { const any = [...g.querySelectorAll('.tab[data-tab]')].some(t => !t.hidden); if(g.querySelector('.tab[data-tab]')) g.toggleAttribute('data-role-hide', !any); });
+  const hid = [...document.querySelectorAll('#sidebar .tab[data-role-hid]')].map(t => t.dataset.tab);
+  const sig = (session ? roleOf() : '') + '|' + hid.join(','); if(roleApplyNav.sig !== sig){ roleApplyNav.sig = sig; try{ if(typeof menuBuildBottom === 'function' && document.getElementById('bottomBar') && document.getElementById('bottomBar').firstChild) menuBuildBottom(); }catch(e){} }
+  let st = document.getElementById('roleStyle');
+  if(!hid.length){ if(st) st.remove(); }
+  else { if(!st){ st = document.createElement('style'); st.id = 'roleStyle'; document.head.appendChild(st); } const css = hid.map(t => `[data-go="${t}"],[data-btab="${t}"]`).join(',') + '{display:none!important}'; if(st.textContent !== css) st.textContent = css; }
+}
+/* ---- records: lists, pickers, links and dashboards leave out whatever belongs to a hidden screen ---- */
+function roleInert(el){ if(el.classList.contains('role-off')) return; el.removeAttribute('data-nav'); el.classList.add('role-off'); el.setAttribute('aria-disabled', 'true'); el.setAttribute('tabindex', '-1'); el.title = 'Not part of your role'; if(el.tagName === 'BUTTON') el.disabled = true; }
+function roleScrub(){
+  document.querySelectorAll('[data-nav]').forEach(el => { if(!roleCanKind(String(el.dataset.nav).split(':')[0])) roleInert(el); });
+  document.querySelectorAll('[data-dash="go"][data-tab]').forEach(el => { if(!roleCanView(el.dataset.tab)) el.remove(); });
+  [['open-lead', 'lead'], ['open-sales', 'sales'], ['open-proj', 'project']].forEach(([k, kind]) => { if(!roleCanKind(kind)) document.querySelectorAll('[data-dash="' + k + '"]').forEach(el => el.remove()); });
+  if(!roleCanKind('iv')) document.querySelectorAll('[data-iv="open"]').forEach(roleInert);
+  [['dbPipe', 'salespipeline'], ['dbFunnel', 'leads'], ['dbLost', 'leads'], ['dbSoon', 'projectpipeline']].forEach(([id, scr]) => { const c = document.getElementById(id); if(c) c.toggleAttribute('data-role-hide', !roleCanView(scr)); });
+  const att = document.getElementById('dbAttention'); if(att) att.toggleAttribute('data-role-hide', true);   // "Needs attention" mixes leads, quotes and projects: not shown to a restricted role
+  document.querySelectorAll('#tdpBody [data-td="jobs"], #tdpBody [data-td="summary"], #tdpBody [data-td="calendar"]').forEach(b => {
+    const need = b.dataset.td === 'jobs' ? roleCanKind('project') : b.dataset.td === 'summary' ? roleCanView('monthsummary') : roleCanView('capacity'); if(need) return;
+    if(b.dataset.td === 'calendar') b.remove(); else { const c = b.closest('.tdp-card2'); if(c) c.remove(); }
+  });
+  document.querySelectorAll('#tdpBody .tdp-card2').forEach(c => { const h = c.querySelector('.tdp-ch span'); if(h && /^Cash today/.test(h.textContent) && !['cashflow', 'transactions', 'reconciliation'].some(roleCanView)) c.remove(); });
+}
+/* ---- view-only screens: fields disabled, a note at the top, buttons that add/change/delete refused ---- */
+const ROLE_EDITY = /^(\+|add\b|new\b|create\b|delete\b|remove\b|save\b|send\b|issue\b|approve\b|reject\b|void\b|merge\b|import\b|build\b|mark\b|record\b|convert\b|archive\b|restore\b|duplicate\b|generate\b|edit\b|log\b|match\b|upload\b|clear\b|reset\b|rename\b|assign\b|link\b|unlink\b|attach\b|apply\b|submit\b|confirm\b|set\b|change\b|undo\b|✓|×|✕|−)/;
+const ROLE_FIELD_KEEP = '[type=search], .crm-search, .crm-filters *, .cx-filters *, .pj-filters *, .view-toggle *, [data-cxq], [data-cf], [data-qf], [data-filter]';
+function roleApplyRO(){
+  const p = document.querySelector('#main .panel.active'), scr = p ? p.id.replace(/^panel-/, '') : '', ro = !!scr && roleRestricted() && roleLevel(scr) === 'view';
+  document.body.classList.toggle('role-ro', ro);
+  document.querySelectorAll('.role-ro-banner').forEach(b => { if(!ro || !p || b.parentElement !== p) b.remove(); });
+  document.querySelectorAll('[data-role-dis]').forEach(el => { if(!ro || !p || !p.contains(el)){ el.disabled = false; delete el.dataset.roleDis; } });
+  if(!ro) return;
+  if(!p.querySelector(':scope > .role-ro-banner')){ const b = document.createElement('div'); b.className = 'role-ro-banner'; b.setAttribute('role', 'status'); b.textContent = 'View only: the ' + roleNameOf() + ' role can look at this screen but not change it.'; p.insertBefore(b, p.firstChild); }
+  p.querySelectorAll('input, select, textarea').forEach(el => { if(el.disabled || el.matches(ROLE_FIELD_KEEP)) return; el.disabled = true; el.dataset.roleDis = '1'; });
+}
+document.addEventListener('click', (e) => {
+  if(!document.body.classList.contains('role-ro')) return;
+  const b = e.target.closest && e.target.closest('button, [role=button], [data-action]'); if(!b || !b.closest('#main .panel.active')) return;
+  const txt = (b.textContent || b.getAttribute('aria-label') || '').trim().toLowerCase();
+  if(ROLE_EDITY.test(txt) || b.matches('.danger, .del, [data-action*="delete"], [data-action*="remove"], [data-action*="save"]')){ e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); roleDenied('View only: the ' + roleNameOf() + ' role can’t change this screen.'); }
+}, true);
+/* ---- run on every render ---- */
+function roleApply(){ roleApplyNav(); if(!roleRestricted()){ if(document.body.classList.contains('role-ro')) roleApplyRO(); return; } roleScrub(); roleApplyRO(); }
+let roleRaf = 0;
+function roleSchedule(){ if(roleRaf || !session) return; roleRaf = requestAnimationFrame(() => { roleRaf = 0; try{ roleApply(); }catch(e){} }); }
+new MutationObserver(roleSchedule).observe(document.body, { childList: true, subtree: true });
+/* ---- the guards on the ways in ---- */
+{ const o = navOpen; navOpen = function(spec){ if(!roleCanKind(String(spec).split(':')[0])){ roleDenied(); return; } return o.apply(this, arguments); }; }
+{ const o = openLeadPanel; openLeadPanel = function(){ if(!roleCanKind('lead')){ roleDenied(); return; } return o.apply(this, arguments); }; }
+{ const o = openDetail; openDetail = function(pl){ if(!roleCanKind(pl === 'lead' ? 'lead' : pl === 'project' ? 'project' : 'sales')){ roleDenied(); return; } return o.apply(this, arguments); }; }
+{ const o = openProjectWorkspace; openProjectWorkspace = function(){ if(!roleCanKind('project')){ roleDenied(); return; } return o.apply(this, arguments); }; }
+{ const o = rsOpen; rsOpen = function(){ if(!roleCanKind('supplier')){ roleDenied(); return; } return o.apply(this, arguments); }; }
+{ const o = poOpen; poOpen = function(){ if(!roleCanKind('po')){ roleDenied(); return; } return o.apply(this, arguments); }; }
+{ const o = ivView; ivView = function(){ if(!roleCanKind('iv')){ roleDenied(); return; } return o.apply(this, arguments); }; }
+{ const o = activeRecordCodes; activeRecordCodes = function(){ return o.apply(this, arguments).filter(r => roleCanKind(r.code[0] === 'L' ? 'lead' : r.code[0] === 'P' ? 'project' : 'sales')); }; }   // the task "linked records" picker
+{ const o = menuCatalog; menuCatalog = function(){ return o.apply(this, arguments).filter(g => g.tabs.length); }; }   // a group whose pages are all hidden leaves the menus
+{ const o = menuBuildBottom; menuBuildBottom = function(){ const keep = menuPrefs.bottom; if(roleRestricted()) menuPrefs.bottom = menuCleanBottom(keep); try{ return o.apply(this, arguments); } finally { menuPrefs.bottom = keep; } }; }   // the bar is drawn with this role's pages; what the person saved is left alone
+{ const o = menuCleanBottom; menuCleanBottom = function(list){   // the phone bar holds only pages this role can see
+    let out = o.apply(this, arguments); if(!roleRestricted()) return out;
+    out = out.filter(roleCanView);
+    if(out.length < 3){ const ok = [...menuValidTabs()].filter(roleCanView); out = MENU_BOTTOM_DEFAULT.filter(t => ok.includes(t)).concat(ok.filter(t => !MENU_BOTTOM_DEFAULT.includes(t))).slice(0, 5); }
+    return out; }; }
+/* BT:js-roles end */
 
 async function startApp(){
   hideLoginShowApp();
@@ -16364,7 +16580,7 @@ const SET_SECTIONS = [
 ];
 const SET_SECTION_KEY = STORAGE_PREFIX + 'business-tracker-settings-section';
 let setCurrent = null, setMenuSig = '';
-function settingsVisible(){ return SET_SECTIONS.filter(s => !s.admin || isAdmin()); }
+function settingsVisible(){ return SET_SECTIONS.filter(s => (!s.admin || isAdmin()) && roleSettingsOk(s.id)); }   // Part C: finance and technical see General only
 function settingsShow(id, byUser){
   const vis = settingsVisible(), sec = vis.find(s => s.id === id) || vis[0], wasCur = setCurrent;
   setCurrent = sec.id;
@@ -17557,6 +17773,7 @@ function activateTab(name){
   if(name === 'admin'){ name = 'actions'; setTimeout(() => { const t = document.getElementById('bizAdminSec'); if(t) t.scrollIntoView({ block: 'start' }); }, 30); }   // Setup & Admin now lives on the Business tasks page
   if(name === 'actions' && typeof canSeeBusiness === 'function' && state && !canSeeBusiness()){ showToast('Business tasks are only visible to the people set under Settings'); return; }
   if(name === 'businesscosts' && typeof canSeeBusiness === 'function' && state && !canSeeBusiness()){ showToast('Business costs are only visible to the people set under Settings'); return; }
+  if(!roleGate(name)){ if(name !== 'today') activateTab('today'); return; }   // Part C: a screen the role cannot see is refused, whichever way it was reached
   const tab = document.querySelector('.tab[data-tab="' + name + '"]'), panel = document.getElementById('panel-' + name);
   if(!tab || !panel) return;
   document.querySelectorAll('.tab').forEach(t => { t.classList.remove('active'); t.removeAttribute('aria-current'); });
@@ -17573,6 +17790,7 @@ function activateTab(name){
   try{ bttTouch(); }catch(e){}   // tables on the page just shown are measured
   try{ menuSync(); }catch(e){}   // the menus (folding group, rail, bottom bar) follow the current page
   try{ pgStripsRender(); }catch(e){}   // Stage 7: the headline strips count what is listed now
+  try{ roleSchedule(); }catch(e){}   // Part C: a view-only screen is locked as soon as it is shown
 }
 document.querySelector('.skip-link').addEventListener('click', (e) => {
   e.preventDefault();

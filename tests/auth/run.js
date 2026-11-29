@@ -44,7 +44,7 @@ async function main(){
     chk(/isn’t approved/.test(await err(p)) && !(await lsKeys(p)).includes(AUTHKEY) && m.reqLog.filter(r => r.path.includes('tracker_data')).length === 0, 'inactive member: refused the same way');
     await p.fill('#loginEmail', EM.member); await p.fill('#loginPass', PW.member); await p.click('#loginForm .login-btn'); await started(p); await waitState(p, 'backed');
     const s = await p.evaluate(() => ({ name: session.username, role: session.role, pass: document.getElementById('loginPass').value, hidden: document.getElementById('loginOverlay').classList.contains('hidden') }));
-    chk(s.name === 'Test Member' && s.role === 'user' && s.pass === '' && s.hidden, 'a member signs in: name "Test Member", role member, password field cleared, the portal opens');
+    chk(s.name === 'Test Member' && s.role === 'member' && s.pass === '' && s.hidden, 'a member signs in: name "Test Member", role member, password field cleared, the portal opens');
     const p2 = await newPage(browser, m, { noSession: true }); await p2.goto(url); await loginShown(p2); await signIn(p2, 'admin'); await started(p2);
     chk(await p2.evaluate(() => session.username === 'Test Admin' && session.role === 'admin'), 'the admin signs in as "Test Admin", role admin');
     rec('1', 'Sign-in success and failure; not-a-member and inactive member are refused', done().ok, done().text);
@@ -149,7 +149,7 @@ async function main(){
     chk(reads.length === 0 && m.memberReadsBlocked === 0, 'a member makes no request for snapshots, the activity log or the member list, even when the functions are forced (' + reads.length + ' requests)');
     await edit(p, 61); await waitState(p, 'backed'); await sleep(2200);
     chk(m.activity.length >= 1 && m.activity.every(a => a.by === 'Test Member') && m.reqLog.some(r => r.method === 'POST' && /activity_log/.test(r.path)), 'a member still WRITES their own activity rows (and the database only accepts their own name)');
-    const a = await newPage(browser, m, { user: 'admin' }); await open(a, url); await a.evaluate(() => { activateTab('settings'); }); await sleep(300);
+    const a = await newPage(browser, m, { user: 'admin' }); await require('../roles/stub').installStub(a, m); await open(a, url); await a.evaluate(() => { activateTab('settings'); }); await sleep(300);   // the admin_* functions are the admin's to write: a local stub of their contract stands in
     const aids = await a.evaluate(() => settingsVisible().map(s => s.id));
     await a.evaluate(() => { settingsShow('activity', true); }); await a.waitForSelector('#alList .al-row', { timeout: 6000 });
     await a.evaluate(() => { document.getElementById('ssHist').open = true; }); await a.waitForSelector('#ssHistBody table', { state: 'attached', timeout: 6000 });
@@ -157,8 +157,8 @@ async function main(){
     const users = await a.evaluate(() => [...document.querySelectorAll('#usersWrap .mem-name')].map(i => i.value)); if(SHOTS){ await sleep(300); await a.screenshot({ path: path.join(SHOTS, 'admin-people.png') }); }
     chk(aids.includes('activity') && aids.includes('admin') && users.length === 3 && users.includes('Test Admin') && !users.includes(''), 'the admin sees Activity (rows load), Version history (list loads) and Admin → people (' + users.join(', ') + ')');
     await a.evaluate(() => document.querySelector('.mem-active[data-uid="u-member"]').click()); await sleep(600);
-    chk(m.users['member.example@example.invalid'].active === false && (await a.evaluate(() => document.querySelector('.mem-active[data-uid="u-admin"]').disabled)), 'the admin can turn a person off (PATCH app_members); their own switch is disabled');
-    const addText = await a.evaluate(() => document.getElementById('usersWrap').textContent); chk(/Authentication → Users/.test(addText) && !/password/i.test(addText.replace(/first password/i, '')) , '"Add a person" is only instructions (create the account in the Supabase dashboard, then ask the assistant to approve it); there are no password or key fields');
+    chk(m.users['member.example@example.invalid'].active === false && (await a.evaluate(() => document.querySelector('.mem-active[data-uid="u-admin"]').disabled)), 'the admin can turn a person off (admin_set_member); their own switch is disabled');
+    const addForm = await a.evaluate(() => ({ form: !!document.getElementById('peAddForm'), pw: !!document.querySelector('#peAddForm input[type=password], #peAddForm input[name*=pass], #peAddForm input[id*=Pass]'), keys: !!document.querySelector('#usersWrap input[id*=ey], #usersWrap input[id*=ecret]'), txt: document.getElementById('usersWrap').textContent })); chk(addForm.form && !addForm.pw && !addForm.keys && !/Authentication → Users/.test(addForm.txt), '"Add a person" is a form (email, name, role): no password field and no key field in the page (the database makes the temporary password and it is shown once)');
     await a.evaluate(() => { document.querySelector('.mem-name[data-uid="u-member"]').value = 'Renamed Member'; document.querySelector('.mem-name[data-uid="u-member"]').dispatchEvent(new Event('change', { bubbles: true })); }); await sleep(600);
     chk(m.users['member.example@example.invalid'].name === 'Renamed Member', 'the admin can edit a display name');
     rec('4', 'A member sees none of the admin screens and makes no requests for them; an admin sees all', done().ok, done().text);

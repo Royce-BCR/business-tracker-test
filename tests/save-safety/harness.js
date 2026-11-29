@@ -27,7 +27,7 @@ class Mock {
   expire(token){ this.valid.delete(token); }
   expireAll(){ this.valid.clear(); }
   /* a signed-in blob for a test page (the same shape the portal stores), so a test starts "already signed in" without a password */
-  presetTokens(which){ const email = which === 'member' ? 'member.example@example.invalid' : which === 'inactive' ? 'inactive.example@example.invalid' : which === 'outsider' ? 'outsider.example@example.invalid' : 'admin.example@example.invalid'; const u = this.users[email], t = this.issue(u.id); return Object.assign(t, { user_id: u.id, email, member: u.noRow ? null : { display_name: u.name, role: u.role } }); }
+  presetTokens(which){ const email = this.users[which] ? which : which === 'member' ? 'member.example@example.invalid' : which === 'inactive' ? 'inactive.example@example.invalid' : which === 'outsider' ? 'outsider.example@example.invalid' : 'admin.example@example.invalid'; const u = this.users[email], t = this.issue(u.id); return Object.assign(t, { user_id: u.id, email, member: u.noRow ? null : { display_name: u.name, role: u.role } }); }
   async handle(route){
     const req = route.request(), u = new URL(req.url()), m = req.method();
     const send = (status, body) => route.fulfill({ status, headers: Object.assign({ 'content-type': 'application/json' }, CORS), body: JSON.stringify(body) });
